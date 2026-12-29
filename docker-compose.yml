@@ -10,6 +10,10 @@ services:
       - ./backend/data:/app/data
     environment:
       - EXTERNAL_STREAM_URL=${EXTERNAL_STREAM_URL:-}
+      # HD Radio (nrsc5) options - all optional
+      - HD_GAIN=${HD_GAIN:-}
+      - HD_PPM=${HD_PPM:-}
+      - HD_ARTWORK=${HD_ARTWORK:-false}
     ports:
       - "9080:9080"
       - "8089:8089"

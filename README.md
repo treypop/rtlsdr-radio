@@ -1,6 +1,6 @@
 # RTL-SDR Radio
 
-Stream FM/AM and DAB+ radio from an [RTL-SDR](https://www.rtl-sdr.com/about-rtl-sdr/) dongle to Chromecast speakers or via Music Assistant.
+Stream FM/AM, DAB+ and HD Radio from an [RTL-SDR](https://www.rtl-sdr.com/about-rtl-sdr/) dongle to Chromecast speakers or via Music Assistant.
 
 ![Radio Stations in Music Assistant](docs/radio.png)
 
@@ -8,6 +8,8 @@ Stream FM/AM and DAB+ radio from an [RTL-SDR](https://www.rtl-sdr.com/about-rtl-
 
 - **FM/AM Radio** - Tune to analog radio stations
 - **DAB+ Radio** - Receive digital radio with channel scanning
+- **HD Radio (NRSC-5)** - Digital FM subchannels (HD1-HD4) in North America, decoded with [nrsc5](https://github.com/theori-io/nrsc5)
+- **HD Radio Now Playing** - Station name, slogan, artist/title, genre and signal quality (cover art is opt-in)
 - **DAB+ Now Playing** - Real-time DLS text, MOT slideshow images, signal quality, and program type
 - **ICY Metadata** - "Now playing" info embedded in stream for Music Assistant and VLC
 - **Chromecast Support** - Stream directly to Chromecast/Google Home devices
@@ -30,6 +32,9 @@ Stream FM/AM and DAB+ radio from an [RTL-SDR](https://www.rtl-sdr.com/about-rtl-
                         │  ┌───────────────────────────┐  │
                         │  │   welle-cli (DAB+)        │  │◀── DAB+
                         │  └───────────────────────────┘  │
+                        │  ┌──────────┐  ┌────────────┐   │
+                        │  │  nrsc5   │─▶│  ffmpeg    │   │◀── HD Radio
+                        │  └──────────┘  └────────────┘   │
                         └─────────────────────────────────┘
                                         │
                                         ▼
@@ -44,6 +49,24 @@ Stream FM/AM and DAB+ radio from an [RTL-SDR](https://www.rtl-sdr.com/about-rtl-
                         │         (Automations)           │
                         └─────────────────────────────────┘
 ```
+
+## HD Radio
+
+HD Radio stations ride on an ordinary FM carrier, so they are saved as an FM frequency plus a program: **HD1** is the main (digital copy of the analog station), **HD2-HD4** are extra subchannels. Decoding is done by [nrsc5](https://github.com/theori-io/nrsc5), which is built into the backend image.
+
+**Adding stations:** in the right sidebar, use **HD Radio Scanner** - enter the frequency of an FM station you know broadcasts HD, click search, then **Add** the programs it lists. nrsc5 cannot scan the band, so each frequency is probed individually (up to ~35 s). You can also add one manually via *New Station -> HD Radio*.
+
+**Expect a delay:** HD Radio acquisition takes roughly 5-15 s after pressing play. If there is no digital signal, the error message says so. Digital reception is more demanding than analog FM: a decent antenna and good gain matter. Try `HD_GAIN` if a strong station won't lock.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `HD_GAIN` | auto | Tuner gain in dB passed to nrsc5 (`-g`) |
+| `HD_PPM` | none | RTL-SDR frequency correction (`-p`) |
+| `HD_ARTWORK` | `false` | Show cover art / station logos. **Off by default**: nrsc5 labels `--dump-aas-files` as insecure because file names come from the broadcast |
+
+HD Radio endpoints: `POST /api/hd/tune`, `POST /api/hd/probe`, `GET /api/hd/metadata`, `GET /api/hd/status`, `POST /api/hd/stop`, `GET /api/hd/slide`, and `GET /api/hd/debug/log` (recent raw nrsc5 output, useful if metadata isn't updating).
+
+The dongle can only run one source at a time: starting FM, DAB+ or HD Radio now stops whichever of the others is running.
 
 ## Quick Start
 

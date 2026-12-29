@@ -106,6 +106,67 @@ async def dab_icy_stream_generator(dab_service, slide_url: Optional[str] = None)
                 break
 
 
+async def hd_audio_stream_generator(hd_service):
+    """Generate HD Radio audio stream chunks (no ICY metadata)."""
+    while True:
+        chunk = await hd_service.read_audio_chunk(8192)
+        if chunk:
+            yield chunk
+        else:
+            await asyncio.sleep(0.01)
+            if not hd_service.is_running:
+                break
+
+
+def _hd_icy_title(metadata, fallback: str) -> str:
+    """Pick the best ICY StreamTitle for an HD Radio metadata snapshot."""
+    if metadata and metadata.now_playing:
+        return metadata.now_playing
+    if metadata and metadata.station_name:
+        return metadata.station_name
+    return fallback
+
+
+async def hd_icy_stream_generator(
+    hd_service, fallback_title: str, slide_url: Optional[str] = None
+):
+    """
+    Generate HD Radio audio stream with ICY metadata injection.
+
+    Polls HD Radio metadata every METADATA_POLL_INTERVAL seconds and injects the
+    ID3 "Artist - Title" (or the station name) as StreamTitle. Includes StreamUrl
+    for artwork when an image is available.
+    """
+    injector = IcyMetadataInjector(ICY_METAINT)
+    injector.set_metadata(fallback_title)
+    last_title = fallback_title
+    last_had_image = False
+    last_meta_update = time.time()
+
+    while True:
+        current_time = time.time()
+        if current_time - last_meta_update >= METADATA_POLL_INTERVAL:
+            try:
+                metadata = await hd_service.get_metadata()
+                title = _hd_icy_title(metadata, fallback_title)
+                has_image = bool(metadata and metadata.image)
+                if title != last_title or has_image != last_had_image:
+                    injector.set_metadata(title, url=slide_url if has_image else None)
+                    last_title = title
+                    last_had_image = has_image
+            except Exception:
+                pass  # Don't interrupt stream on metadata errors
+            last_meta_update = current_time
+
+        chunk = await hd_service.read_audio_chunk(8192)
+        if chunk:
+            yield injector.process_chunk(chunk)
+        else:
+            await asyncio.sleep(0.01)
+            if not hd_service.is_running:
+                break
+
+
 @router.get("/stream/ready")
 async def check_stream_ready(request: Request):
     """
@@ -114,8 +175,11 @@ async def check_stream_ready(request: Request):
     """
     tuner_service = request.app.state.tuner_service
     dab_service = request.app.state.dab_service
+    hd_service = request.app.state.hd_service
 
-    if dab_service.is_stream_ready:
+    if hd_service.is_stream_ready:
+        return {"ready": True, "mode": "hd"}
+    elif dab_service.is_stream_ready:
         return {"ready": True, "mode": "dab"}
     elif tuner_service.is_stream_ready:
         return {"ready": True, "mode": "fm"}
@@ -129,7 +193,7 @@ async def get_audio_stream(request: Request):
     Get the raw audio stream.
 
     This endpoint can be used for direct browser playback or other clients.
-    Automatically selects FM or DAB+ based on which is currently running.
+    Automatically selects FM, DAB+ or HD Radio based on which is currently running.
 
     ICY Metadata Support:
     - Add header `Icy-MetaData: 1` to receive in-stream metadata
@@ -140,6 +204,7 @@ async def get_audio_stream(request: Request):
     """
     tuner_service = request.app.state.tuner_service
     dab_service = request.app.state.dab_service
+    hd_service = request.app.state.hd_service
 
     # Check if client wants ICY metadata
     wants_icy = request.headers.get("Icy-MetaData") == "1"
@@ -151,7 +216,39 @@ async def get_audio_stream(request: Request):
     }
 
     # Check which service has a ready stream
-    if dab_service.is_stream_ready:
+    if hd_service.is_stream_ready:
+        status = hd_service.get_status()
+        base_name = status.station_name or (
+            f"{status.frequency:.1f} FM" if status.frequency else "HD Radio"
+        )
+        if status.program:
+            station_name = f"{base_name} HD{status.program + 1}"
+        else:
+            station_name = base_name
+
+        if wants_icy:
+            headers.update(IcyMetadataInjector.get_response_headers(
+                name=station_name,
+                genre="HD Radio",
+                bitrate=128,
+                metaint=ICY_METAINT,
+            ))
+            scheme = request.headers.get("X-Forwarded-Proto", request.url.scheme)
+            host = request.headers.get("X-Forwarded-Host", request.headers.get("Host", request.url.netloc))
+            slide_url = f"{scheme}://{host}/api/hd/slide"
+            generator = hd_icy_stream_generator(
+                hd_service, fallback_title=station_name, slide_url=slide_url
+            )
+        else:
+            generator = hd_audio_stream_generator(hd_service)
+
+        return StreamingResponse(
+            generator,
+            media_type="audio/mpeg",
+            headers=headers,
+        )
+
+    elif dab_service.is_stream_ready:
         # Get station info for ICY headers
         status = dab_service.get_status()
         station_name = status.program or "DAB+ Radio"

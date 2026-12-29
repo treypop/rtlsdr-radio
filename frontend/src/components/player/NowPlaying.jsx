@@ -13,6 +13,8 @@ export function NowPlaying({
   disabled,
   // DAB+ metadata
   dabMetadata,
+  // HD Radio metadata
+  hdMetadata,
   // Playback handlers
   onPlay,
   onPause,
@@ -25,10 +27,22 @@ export function NowPlaying({
   className,
 }) {
   const isDAB = station?.station_type === "dab"
+  const isHD = station?.station_type === "hd" || !!hdMetadata
+  const hdProgram = hdMetadata?.program ?? station?.hd_program
+
+  // Broadcast name for HD Radio (HD2+ gets a suffix so subchannels are distinguishable)
+  const hdBroadcastName = hdMetadata?.station_name
+    ? hdMetadata.program > 0
+      ? `${hdMetadata.station_name} HD${hdMetadata.program + 1}`
+      : hdMetadata.station_name
+    : null
 
   // Get display values
   const stationName =
-    dabMetadata?.program || station?.name || (isPlaying ? "Radio" : "Not Playing")
+    dabMetadata?.program ||
+    station?.name ||
+    hdBroadcastName ||
+    (isPlaying ? "Radio" : "Not Playing")
   const frequency = station?.frequency
   const dabChannel = station?.dab_channel || dabMetadata?.channel
 
@@ -45,8 +59,8 @@ export function NowPlaying({
       {/* Album Art */}
       <AlbumArt
         imageUrl={imageUrl}
-        motImage={dabMetadata?.mot_image}
-        motContentType={dabMetadata?.mot_content_type}
+        motImage={dabMetadata?.mot_image || hdMetadata?.image}
+        motContentType={dabMetadata?.mot_content_type || hdMetadata?.image_content_type}
         stationName={stationName}
         size="2xl"
       />
@@ -56,11 +70,13 @@ export function NowPlaying({
         stationName={stationName}
         frequency={frequency}
         dabChannel={dabChannel}
-        dls={dabMetadata?.dls}
-        signal={dabMetadata?.signal}
-        audio={dabMetadata?.audio}
-        pty={dabMetadata?.pty}
-        isDAB={isDAB || !!dabMetadata}
+        dls={dabMetadata?.dls || hdMetadata?.now_playing}
+        signal={dabMetadata?.signal || hdMetadata?.signal}
+        audio={dabMetadata?.audio || hdMetadata?.audio}
+        pty={dabMetadata?.pty || hdMetadata?.genre}
+        isDAB={!isHD && (isDAB || !!dabMetadata)}
+        isHD={isHD}
+        hdProgram={hdProgram}
       />
 
       {/* Playback Controls */}

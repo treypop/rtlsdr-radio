@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react"
-import { stationsApi, dabApi } from "@/lib/api"
+import { stationsApi, dabApi, hdApi } from "@/lib/api"
 
 export function useStations() {
   const [stations, setStations] = useState([])
@@ -11,6 +11,10 @@ export function useStations() {
   const [selectedDabChannel, setSelectedDabChannel] = useState("")
   const [dabPrograms, setDabPrograms] = useState([])
   const [scanning, setScanning] = useState(false)
+
+  // HD Radio probe state
+  const [hdProbeResult, setHdProbeResult] = useState(null)
+  const [hdProbing, setHdProbing] = useState(false)
 
   // Fetch all stations
   const fetchStations = useCallback(async () => {
@@ -133,6 +137,34 @@ export function useStations() {
     [addStation]
   )
 
+  // Probe an FM frequency for HD Radio programs
+  const probeHd = useCallback(async (frequency) => {
+    setHdProbing(true)
+    setHdProbeResult(null)
+    try {
+      const data = await hdApi.probe(frequency)
+      setHdProbeResult(data)
+    } catch (err) {
+      setError(err.message || "Failed to probe HD Radio frequency")
+    } finally {
+      setHdProbing(false)
+    }
+  }, [])
+
+  // Add an HD Radio program (from a probe) as a station
+  const addHdProgram = useCallback(
+    async (program) => {
+      const stationData = {
+        name: program.name.trim(),
+        station_type: "hd",
+        frequency: program.frequency,
+        hd_program: program.program,
+      }
+      return addStation(stationData)
+    },
+    [addStation]
+  )
+
   // Clear error
   const clearError = useCallback(() => {
     setError(null)
@@ -143,11 +175,13 @@ export function useStations() {
     (s) => s.station_type === "fm" || !s.station_type
   )
   const dabStations = stations.filter((s) => s.station_type === "dab")
+  const hdStations = stations.filter((s) => s.station_type === "hd")
 
   return {
     stations,
     fmStations,
     dabStations,
+    hdStations,
     loading,
     error,
     fetchStations,
@@ -164,5 +198,10 @@ export function useStations() {
     scanning,
     scanDabChannel,
     addDabProgram,
+    // HD Radio probe
+    hdProbeResult,
+    hdProbing,
+    probeHd,
+    addHdProgram,
   }
 }

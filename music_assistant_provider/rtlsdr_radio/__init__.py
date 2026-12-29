@@ -233,6 +233,22 @@ class RTLSDRRadioProvider(MusicProvider):
                         return True
                     self.logger.error("Failed to tune DAB+: %s", response.status)
                     return False
+            elif station_type == "hd":
+                # HD Radio tuning (can take 5-15 s while nrsc5 synchronises)
+                frequency = station.get("frequency")
+                hd_program = station.get("hd_program") or 0
+
+                async with self._session.post(
+                    f"{self._api_base_url}/hd/tune",
+                    json={"frequency": frequency, "program": hd_program},
+                ) as response:
+                    if response.status == 200:
+                        self.logger.info(
+                            "Tuned to HD Radio %s MHz HD%d", frequency, hd_program + 1
+                        )
+                        return True
+                    self.logger.error("Failed to tune HD Radio: %s", response.status)
+                    return False
             else:
                 # FM tuning
                 frequency = station.get("frequency")
@@ -276,6 +292,10 @@ class RTLSDRRadioProvider(MusicProvider):
             radio.metadata.description = f"DAB+ {dab_channel}"
             if dab_program:
                 radio.metadata.description += f" • {dab_program}"
+        elif station_type == "hd":
+            frequency = station.get("frequency", 0)
+            hd_program = station.get("hd_program") or 0
+            radio.metadata.description = f"HD Radio {frequency} MHz \u2022 HD{hd_program + 1}"
         else:
             modulation = station.get("modulation", "wfm").upper()
             frequency = station.get("frequency", 0)
@@ -404,7 +424,7 @@ class RTLSDRRadioProvider(MusicProvider):
             if station:
                 await self._tune_to_station(station)
 
-        # Use the API stream endpoint (works for both FM and DAB+)
+        # Use the API stream endpoint (works for FM, DAB+ and HD Radio)
         stream_url = f"{self._api_base_url}/stream"
 
         return StreamDetails(

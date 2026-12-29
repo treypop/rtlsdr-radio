@@ -23,6 +23,7 @@ class TunerMode(str, Enum):
     IDLE = "idle"
     FM = "fm"
     DAB = "dab"
+    HD = "hd"
 
 
 @dataclass

@@ -58,6 +58,8 @@ export function MetadataDisplay({
   audio,
   pty,
   isDAB = false,
+  isHD = false,
+  hdProgram,
   className,
 }) {
   return (
@@ -69,7 +71,12 @@ export function MetadataDisplay({
 
       {/* Frequency or Channel */}
       <p className="text-sm text-muted-foreground">
-        {isDAB ? (
+        {isHD ? (
+          <>
+            HD Radio{frequency ? ` ${frequency} MHz` : ""}
+            {hdProgram !== undefined && hdProgram !== null && ` • HD${hdProgram + 1}`}
+          </>
+        ) : isDAB ? (
           dabChannel ? (
             <>DAB+ Channel {dabChannel}</>
           ) : (
@@ -82,11 +89,11 @@ export function MetadataDisplay({
         )}
       </p>
 
-      {/* DLS - Now Playing Text (DAB+ only) - scrolling marquee */}
+      {/* DLS / ID3 - Now Playing Text (DAB+ and HD Radio) - scrolling marquee */}
       {dls && <ScrollingDLS text={dls} />}
 
-      {/* DAB+ Technical Info */}
-      {isDAB && (signal || audio || pty) && (
+      {/* DAB+ / HD Radio Technical Info */}
+      {(isDAB || isHD) && (signal || audio || pty) && (
         <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
           {/* Signal Quality */}
           {signal && <SignalQuality signal={signal} />}

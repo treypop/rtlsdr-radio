@@ -19,6 +19,7 @@ from app.models import (
     DabTuneRequest,
 )
 from app.config.dab_channels import get_all_channels
+from app.services.source_control import release_other_sources
 from app.services.tuner_lock import TunerMode
 
 router = APIRouter()
@@ -86,6 +87,9 @@ async def tune_dab(
         )
 
     session_id = result
+
+    # Single dongle: make sure FM/HD Radio aren't holding it
+    await release_other_sources(request.app.state, keep="dab")
 
     tune_success = await dab_service.tune(
         channel=tune_req.channel,

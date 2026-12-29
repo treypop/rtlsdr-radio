@@ -22,9 +22,10 @@ async def start_playback(playback_req: PlaybackStartRequest, request: Request):
     """
     Start playback to a Chromecast device.
 
-    Supports both FM and DAB+ modes:
+    Supports FM, DAB+ and HD Radio modes:
     - If station_id is provided, uses the station's type and settings
     - If dab_channel is provided, uses DAB+ mode
+    - If frequency and hd_program are provided, uses HD Radio mode
     - Otherwise uses FM mode with frequency
     """
     service = request.app.state.playback_service
@@ -41,6 +42,7 @@ async def start_playback(playback_req: PlaybackStartRequest, request: Request):
     dab_channel = playback_req.dab_channel
     dab_program = playback_req.dab_program
     dab_service_id = playback_req.dab_service_id
+    hd_program = playback_req.hd_program
     station_type = None
 
     # If station_id provided, use station settings
@@ -56,6 +58,9 @@ async def start_playback(playback_req: PlaybackStartRequest, request: Request):
             dab_channel = station.dab_channel
             dab_program = station.dab_program
             dab_service_id = station.dab_service_id
+        elif station.station_type == StationType.HD:
+            frequency = station.frequency
+            hd_program = station.hd_program if station.hd_program is not None else 0
         else:
             frequency = station.frequency
             modulation = station.modulation
@@ -84,6 +89,31 @@ async def start_playback(playback_req: PlaybackStartRequest, request: Request):
             "dab_program": dab_program,
             "stream_url": service.stream_url,
         }
+    elif frequency is not None and hd_program is not None:
+        # HD Radio mode
+        success = await service.start(
+            device_id=device_id,
+            frequency=frequency,
+            hd_program=hd_program,
+        )
+
+        if not success:
+            raise HTTPException(
+                status_code=500,
+                detail=(
+                    f"Failed to start HD Radio playback on {frequency} MHz HD{hd_program + 1}. "
+                    "No digital signal found, or the device/RTL-SDR is unavailable."
+                ),
+            )
+
+        return {
+            "message": "HD Radio playback started",
+            "device_id": device_id,
+            "radio_mode": "hd",
+            "frequency": frequency,
+            "hd_program": hd_program,
+            "stream_url": service.stream_url,
+        }
     elif frequency is not None:
         # FM mode
         success = await service.start(
@@ -108,7 +138,7 @@ async def start_playback(playback_req: PlaybackStartRequest, request: Request):
     else:
         raise HTTPException(
             status_code=400,
-            detail="Either station_id, frequency (FM), or dab_channel (DAB+) must be provided",
+            detail="Either station_id, frequency (FM/HD), or dab_channel (DAB+) must be provided",
         )
 
 
@@ -145,10 +175,11 @@ async def change_tune(tune_req: PlaybackStartRequest, request: Request):
     """
     Change tuning while playing.
 
-    Supports switching between FM and DAB+ modes:
+    Supports switching between FM, DAB+ and HD Radio modes:
     - If station_id is provided, uses the station's type and settings
     - If dab_channel is provided, switches to DAB+ mode
-    - If frequency is provided, switches to FM mode
+    - If frequency and hd_program are provided, switches to HD Radio mode
+    - If only frequency is provided, switches to FM mode
     """
     service = request.app.state.playback_service
 
@@ -158,6 +189,7 @@ async def change_tune(tune_req: PlaybackStartRequest, request: Request):
     dab_channel = tune_req.dab_channel
     dab_program = tune_req.dab_program
     dab_service_id = tune_req.dab_service_id
+    hd_program = tune_req.hd_program
 
     # If station_id provided, use station settings
     if tune_req.station_id:
@@ -170,6 +202,9 @@ async def change_tune(tune_req: PlaybackStartRequest, request: Request):
             dab_channel = station.dab_channel
             dab_program = station.dab_program
             dab_service_id = station.dab_service_id
+        elif station.station_type == StationType.HD:
+            frequency = station.frequency
+            hd_program = station.hd_program if station.hd_program is not None else 0
         else:
             frequency = station.frequency
             modulation = station.modulation
@@ -193,6 +228,20 @@ async def change_tune(tune_req: PlaybackStartRequest, request: Request):
             "dab_channel": dab_channel,
             "dab_program": dab_program,
         }
+    elif frequency is not None and hd_program is not None:
+        # Switch to HD Radio mode
+        success = await service.change_hd_program(frequency, hd_program)
+        if not success:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot tune HD Radio - not currently playing, or no digital signal found",
+            )
+        return {
+            "message": f"Tuned to {frequency} MHz HD{hd_program + 1}",
+            "radio_mode": "hd",
+            "frequency": frequency,
+            "hd_program": hd_program,
+        }
     elif frequency is not None:
         # Switch to FM mode
         success = await service.change_frequency(frequency, modulation)
@@ -209,5 +258,5 @@ async def change_tune(tune_req: PlaybackStartRequest, request: Request):
     else:
         raise HTTPException(
             status_code=400,
-            detail="Either station_id, frequency (FM), or dab_channel (DAB+) must be provided",
+            detail="Either station_id, frequency (FM/HD), or dab_channel (DAB+) must be provided",
         )

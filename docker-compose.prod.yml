@@ -12,6 +12,10 @@ services:
       - /mnt/user/appdata/rtlsdr-radio/logos:/app/app/static/images/stations
     environment:
       - EXTERNAL_STREAM_URL=${EXTERNAL_STREAM_URL:-}
+      # HD Radio (nrsc5) options - all optional
+      - HD_GAIN=${HD_GAIN:-}
+      - HD_PPM=${HD_PPM:-}
+      - HD_ARTWORK=${HD_ARTWORK:-false}
     # Note: ports not needed with network_mode: host (uses host ports directly)
     labels:
       # Enable Traefik (file-based config needed for host network services)

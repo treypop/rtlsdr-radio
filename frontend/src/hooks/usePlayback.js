@@ -3,6 +3,7 @@ import {
   playbackApi,
   tunerApi,
   dabApi,
+  hdApi,
   waitForStreamReady,
   getStreamUrl,
   BROWSER_SPEAKER_ID,
@@ -52,6 +53,9 @@ export function usePlayback({
   const isDABPlaying =
     radioMode === "dab" ||
     (browserPlaying && currentStation?.station_type === "dab")
+  const isHDPlaying =
+    radioMode === "hd" ||
+    (browserPlaying && currentStation?.station_type === "hd")
 
   // Play handler
   const play = useCallback(async () => {
@@ -83,6 +87,8 @@ export function usePlayback({
             station.dab_program,
             station.dab_service_id
           )
+        } else if (station?.station_type === "hd") {
+          await hdApi.tune(station.frequency, station.hd_program ?? 0)
         } else {
           const tuneFrequency = station?.frequency || parseFloat(frequency)
           await tunerApi.tune(tuneFrequency, "wfm")
@@ -150,6 +156,7 @@ export function usePlayback({
 
       await playbackApi.stop()
       await tunerApi.stop()
+      await hdApi.stop()
       await fetchStatus()
     } catch (err) {
       setError("Failed to stop playback")
@@ -191,6 +198,7 @@ export function usePlayback({
     isPaused,
     radioMode,
     isDABPlaying,
+    isHDPlaying,
     currentStation,
     play,
     stop,

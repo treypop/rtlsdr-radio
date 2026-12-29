@@ -16,6 +16,7 @@ import {
   useStations,
   useSpeakers,
   useDABMetadata,
+  useHDMetadata,
   useBrowserAudio,
   useBackendStatus,
   BROWSER_SPEAKER_ID,
@@ -23,6 +24,7 @@ import {
 import {
   tunerApi,
   dabApi,
+  hdApi,
   waitForStreamReady,
   getStreamUrl,
 } from "@/lib/api"
@@ -80,6 +82,14 @@ export default function RadioApp() {
   // DAB+ metadata (only fetch when playing DAB+)
   const dabMetadata = useDABMetadata(isDABPlaying)
 
+  // Determine if playing HD Radio
+  const isHDPlaying =
+    playback.radioMode === "hd" ||
+    (browserAudio.browserPlaying && currentStation?.station_type === "hd")
+
+  // HD Radio metadata (only fetch when playing HD Radio)
+  const hdMetadata = useHDMetadata(isHDPlaying)
+
   // Combined play handler - accepts optional station to avoid stale closure issues
   const handlePlay = useCallback(async (stationOverride = null) => {
     if (!speakers.selectedSpeaker) {
@@ -106,6 +116,9 @@ export default function RadioApp() {
             station.dab_program,
             station.dab_service_id
           )
+        } else if (station?.station_type === "hd") {
+          // HD Radio: resolves once nrsc5 has synchronised (typically 5-15 s)
+          await hdApi.tune(station.frequency, station.hd_program ?? 0)
         } else if (station) {
           // FM station selected
           const tuneFrequency = station.frequency || parseFloat(frequency)
@@ -113,6 +126,9 @@ export default function RadioApp() {
         } else if (selectedMode === "fm") {
           // No station selected, but FM mode - use manual frequency
           await tunerApi.tune(parseFloat(frequency), "wfm")
+        } else if (selectedMode === "hd") {
+          // HD mode with no station selected
+          throw new Error("Please select an HD Radio station to play")
         } else {
           // DAB mode with no station selected
           throw new Error("Please select a DAB+ station to play")
@@ -260,6 +276,10 @@ export default function RadioApp() {
       if (!newStation.channel) return
       stationData.dab_channel = newStation.channel
       stationData.dab_program = newStation.program || newStation.name
+    } else if (newStation.type === "hd") {
+      if (!newStation.frequency) return
+      stationData.frequency = parseFloat(newStation.frequency)
+      stationData.hd_program = parseInt(newStation.hdProgram ?? "0", 10)
     } else {
       if (!newStation.frequency) return
       stationData.frequency = parseFloat(newStation.frequency)
@@ -335,6 +355,12 @@ export default function RadioApp() {
       return
     }
 
+    // HD Radio ID3 metadata (artist - title)
+    if (isHDPlaying && hdMetadata.metadata?.now_playing) {
+      document.title = `${hdMetadata.metadata.now_playing} | ${baseTitle}`
+      return
+    }
+
     // Fall back to station name
     if (currentStation?.name) {
       document.title = `${currentStation.name} | ${baseTitle}`
@@ -342,7 +368,14 @@ export default function RadioApp() {
     }
 
     document.title = baseTitle
-  }, [isPlaying, isDABPlaying, dabMetadata.metadata?.dls, currentStation?.name])
+  }, [
+    isPlaying,
+    isDABPlaying,
+    isHDPlaying,
+    dabMetadata.metadata?.dls,
+    hdMetadata.metadata?.now_playing,
+    currentStation?.name,
+  ])
 
   // Combine errors
   useEffect(() => {
@@ -371,6 +404,7 @@ export default function RadioApp() {
             stations={stationsHook.stations}
             fmStations={stationsHook.fmStations}
             dabStations={stationsHook.dabStations}
+            hdStations={stationsHook.hdStations}
             selectedStation={selectedStation}
             onSelectStation={handleStationSelect}
             onPlayStation={handleStationPlay}
@@ -389,6 +423,10 @@ export default function RadioApp() {
             scanning={stationsHook.scanning}
             onScan={() => stationsHook.scanDabChannel(stationsHook.selectedDabChannel)}
             onAddProgram={stationsHook.addDabProgram}
+            hdProbeResult={stationsHook.hdProbeResult}
+            hdProbing={stationsHook.hdProbing}
+            onProbeHd={stationsHook.probeHd}
+            onAddHdProgram={stationsHook.addHdProgram}
             frequency={frequency}
             onFrequencyChange={handleFrequencyChange}
             newStation={newStation}
@@ -417,6 +455,7 @@ export default function RadioApp() {
           loading={loading || playback.loading}
           disabled={!speakers.selectedSpeaker}
           dabMetadata={isDABPlaying ? dabMetadata.metadata : null}
+          hdMetadata={isHDPlaying ? hdMetadata.metadata : null}
           onPlay={handlePlay}
           onPause={playback.pause}
           onStop={handleStop}

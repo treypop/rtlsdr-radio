@@ -102,6 +102,8 @@ class StationService:
             dab_channel=station.dab_channel,
             dab_program=station.dab_program,
             dab_service_id=station.dab_service_id,
+            # HD Radio fields
+            hd_program=station.hd_program,
         )
         self._stations[station_id] = new_station
         self._save()
@@ -126,6 +128,8 @@ class StationService:
             dab_channel=update_data.get("dab_channel", station.dab_channel),
             dab_program=update_data.get("dab_program", station.dab_program),
             dab_service_id=update_data.get("dab_service_id", station.dab_service_id),
+            # HD Radio fields
+            hd_program=update_data.get("hd_program", station.hd_program),
         )
 
         self._stations[station_id] = updated_station

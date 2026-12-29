@@ -6,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Header, Request
 
 from app.models import TuneRequest, TunerStatus
+from app.services.source_control import release_other_sources
 from app.services.tuner_lock import TunerMode
 
 router = APIRouter()
@@ -49,6 +50,9 @@ async def tune(
         )
 
     session_id = result
+
+    # Single dongle: make sure DAB+/HD Radio aren't holding it
+    await release_other_sources(request.app.state, keep="fm")
 
     tune_success = await service.tune(
         frequency=tune_req.frequency,

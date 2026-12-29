@@ -4,12 +4,13 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { getImageUrl } from "@/lib/api"
-import { Radio, Waves, Trash2, Play, Pencil } from "lucide-react"
+import { Radio, Waves, Signal, Trash2, Play, Pencil } from "lucide-react"
 
 export function LeftSidebar({
   stations = [],
   fmStations: propFmStations,
   dabStations: propDabStations,
+  hdStations: propHdStations,
   selectedStation,
   onSelectStation,
   onPlayStation,
@@ -22,6 +23,7 @@ export function LeftSidebar({
   // Use passed filtered stations or filter locally
   const fmStations = propFmStations || stations.filter((s) => s.station_type === "fm" || !s.station_type)
   const dabStations = propDabStations || stations.filter((s) => s.station_type === "dab")
+  const hdStations = propHdStations || stations.filter((s) => s.station_type === "hd")
 
   return (
     <aside
@@ -40,8 +42,8 @@ export function LeftSidebar({
 
       {/* Tabs */}
       <Tabs defaultValue="dab" onValueChange={onModeChange} className="flex-1 flex flex-col">
-        <TabsList className="mx-4 mt-4 grid w-auto grid-cols-2">
-          <TabsTrigger value="dab" className="gap-1.5">
+        <TabsList className="mx-4 mt-4 grid w-auto grid-cols-3">
+          <TabsTrigger value="dab" className="gap-1 px-2">
             <Waves className="h-3.5 w-3.5" />
             DAB+
             {dabStations.length > 0 && (
@@ -50,12 +52,21 @@ export function LeftSidebar({
               </span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="fm" className="gap-1.5">
+          <TabsTrigger value="fm" className="gap-1 px-2">
             <Radio className="h-3.5 w-3.5" />
             FM
             {fmStations.length > 0 && (
               <span className="ml-1 text-xs text-muted-foreground">
                 ({fmStations.length})
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="hd" className="gap-1 px-2">
+            <Signal className="h-3.5 w-3.5" />
+            HD
+            {hdStations.length > 0 && (
+              <span className="ml-1 text-xs text-muted-foreground">
+                ({hdStations.length})
               </span>
             )}
           </TabsTrigger>
@@ -93,6 +104,30 @@ export function LeftSidebar({
                 <EmptyState type="FM" />
               ) : (
                 fmStations.map((station) => (
+                  <StationCard
+                    key={station.id}
+                    station={station}
+                    isSelected={selectedStation === station.id}
+                    isCurrentlyPlaying={isPlaying && selectedStation === station.id}
+                    onSelect={() => onSelectStation(station.id)}
+                    onPlay={() => onPlayStation?.(station.id)}
+                    onEdit={() => onEditStation?.(station)}
+                    onDelete={() => onDeleteStation(station.id)}
+                  />
+                ))
+              )}
+            </div>
+          </ScrollArea>
+        </TabsContent>
+
+        {/* HD Radio Stations */}
+        <TabsContent value="hd" className="flex-1 m-0">
+          <ScrollArea className="h-full">
+            <div className="p-4 space-y-2">
+              {hdStations.length === 0 ? (
+                <EmptyState type="HD" />
+              ) : (
+                hdStations.map((station) => (
                   <StationCard
                     key={station.id}
                     station={station}
@@ -157,6 +192,8 @@ function StationCard({ station, isSelected, isCurrentlyPlaying, onSelect, onPlay
         <p className="text-xs text-muted-foreground truncate">
           {station.station_type === "dab"
             ? `${station.dab_channel}${station.dab_program ? ` • ${station.dab_program}` : ""}`
+            : station.station_type === "hd"
+            ? `${station.frequency} MHz • HD${(station.hd_program ?? 0) + 1}`
             : `${station.frequency} MHz`}
         </p>
       </div>
@@ -224,6 +261,8 @@ function EmptyState({ type }) {
       <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3">
         {type === "FM" ? (
           <Radio className="h-6 w-6 text-muted-foreground" />
+        ) : type === "HD" ? (
+          <Signal className="h-6 w-6 text-muted-foreground" />
         ) : (
           <Waves className="h-6 w-6 text-muted-foreground" />
         )}

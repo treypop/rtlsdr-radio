@@ -1,6 +1,6 @@
 """
 Playback service - orchestrates tuning and streaming to Chromecast.
-Supports both FM (via rtl_fm) and DAB+ (via welle-cli) radio modes.
+Supports FM (via rtl_fm), DAB+ (via welle-cli) and HD Radio (via nrsc5) radio modes.
 """
 
 import asyncio
@@ -13,6 +13,7 @@ from aiohttp import web
 from app.models import Modulation, PlaybackState, PlaybackStatus, RadioMode
 from app.services.chromecast_service import ChromecastService
 from app.services.dab_service import DabService
+from app.services.hd_service import HdService
 from app.services.tuner_service import TunerService
 
 logger = logging.getLogger(__name__)
@@ -35,12 +36,14 @@ class PlaybackService:
         self,
         tuner_service: TunerService,
         dab_service: DabService,
+        hd_service: HdService,
         chromecast_service: ChromecastService,
         stream_port: int = 8089,
         external_stream_url: str = None,
     ):
         self._tuner = tuner_service
         self._dab = dab_service
+        self._hd = hd_service
         self._chromecast = chromecast_service
         self._stream_port = stream_port
         self._external_stream_url = external_stream_url
@@ -105,6 +108,19 @@ class PlaybackService:
                 if self._state == PlaybackState.PLAYING
                 else None,
             )
+        elif self._radio_mode == RadioMode.HD:
+            hd_status = self._hd.get_status()
+            return PlaybackStatus(
+                state=self._state,
+                radio_mode=self._radio_mode,
+                device_id=self._current_device_id,
+                device_name=device_name,
+                frequency=hd_status.frequency,
+                hd_program=hd_status.program,
+                stream_url=self.stream_url
+                if self._state == PlaybackState.PLAYING
+                else None,
+            )
         else:
             return PlaybackStatus(
                 state=self._state,
@@ -112,6 +128,15 @@ class PlaybackService:
                 device_id=self._current_device_id,
                 device_name=device_name,
             )
+
+    async def _stop_other_sources(self, keep: RadioMode):
+        """Stop every radio source other than ``keep`` (there is only one dongle)."""
+        if keep != RadioMode.FM and self._tuner.is_running:
+            await self._tuner.stop()
+        if keep != RadioMode.DAB and self._dab.is_running:
+            await self._dab.stop()
+        if keep != RadioMode.HD and self._hd.is_running:
+            await self._hd.stop()
 
     async def _start_stream_server(self):
         """Start the HTTP server that serves the audio stream."""
@@ -159,6 +184,8 @@ class PlaybackService:
                     chunk = await self._tuner.read_audio_chunk(8192)
                 elif self._radio_mode == RadioMode.DAB:
                     chunk = await self._dab.read_audio_chunk(8192)
+                elif self._radio_mode == RadioMode.HD:
+                    chunk = await self._hd.read_audio_chunk(8192)
                 else:
                     break
 
@@ -185,12 +212,15 @@ class PlaybackService:
         dab_channel: Optional[str] = None,
         dab_program: Optional[str] = None,
         dab_service_id: Optional[int] = None,
+        # HD Radio parameters (uses `frequency` for the carrier)
+        hd_program: Optional[int] = None,
     ) -> bool:
         """
         Start playback: tune and cast to Chromecast device.
 
-        Supports both FM and DAB+ modes. If dab_channel is provided, uses DAB+ mode.
-        Otherwise, uses FM mode with the provided frequency.
+        Supports FM, DAB+ and HD Radio. If dab_channel is provided, uses DAB+ mode.
+        If frequency and hd_program are provided, uses HD Radio mode. Otherwise uses
+        FM mode with the provided frequency.
         """
         async with self._lock:
             # Determine mode based on parameters
@@ -198,6 +228,8 @@ class PlaybackService:
                 return await self._start_dab(
                     device_id, dab_channel, dab_program, dab_service_id
                 )
+            elif frequency is not None and hd_program is not None:
+                return await self._start_hd(device_id, frequency, hd_program)
             elif frequency is not None:
                 return await self._start_fm(device_id, frequency, modulation)
             else:
@@ -221,9 +253,8 @@ class PlaybackService:
             logger.error(f"Chromecast device not found: {device_id}")
             return False
 
-        # Stop DAB if running (single dongle constraint)
-        if self._radio_mode == RadioMode.DAB:
-            await self._dab.stop()
+        # Stop DAB+/HD Radio if running (single dongle constraint)
+        await self._stop_other_sources(RadioMode.FM)
 
         self._state = PlaybackState.BUFFERING
         self._radio_mode = RadioMode.FM
@@ -276,9 +307,8 @@ class PlaybackService:
             logger.error(f"Chromecast device not found: {device_id}")
             return False
 
-        # Stop FM if running (single dongle constraint)
-        if self._radio_mode == RadioMode.FM:
-            await self._tuner.stop()
+        # Stop FM/HD Radio if running (single dongle constraint)
+        await self._stop_other_sources(RadioMode.DAB)
 
         self._state = PlaybackState.BUFFERING
         self._radio_mode = RadioMode.DAB
@@ -316,6 +346,57 @@ class PlaybackService:
         )
         return True
 
+    async def _start_hd(
+        self,
+        device_id: str,
+        frequency: float,
+        program: int,
+    ) -> bool:
+        """Start HD Radio playback."""
+        logger.info(
+            f"Starting HD Radio playback: {frequency} MHz HD{program + 1} to device {device_id}"
+        )
+
+        # Verify device exists
+        device = self._chromecast.get_device(device_id)
+        if not device:
+            logger.error(f"Chromecast device not found: {device_id}")
+            return False
+
+        # Stop FM/DAB+ if running (single dongle constraint)
+        await self._stop_other_sources(RadioMode.HD)
+
+        self._state = PlaybackState.BUFFERING
+        self._radio_mode = RadioMode.HD
+
+        # Tune HD Radio. This waits for sync + first audio (typically 5-15 s), so the
+        # stream is already flowing by the time Chromecast connects.
+        if not await self._hd.tune(frequency, program):
+            logger.error(f"Failed to tune HD Radio: {self._hd.last_error}")
+            self._state = PlaybackState.STOPPED
+            self._radio_mode = RadioMode.IDLE
+            return False
+
+        # Start stream server
+        await self._start_stream_server()
+
+        # Start casting
+        cast_url = self.chromecast_stream_url
+        logger.info(f"Casting to Chromecast using URL: {cast_url}")
+        if not await self._chromecast.play_url(device_id, cast_url):
+            logger.error("Failed to start Chromecast casting")
+            await self._hd.stop()
+            self._state = PlaybackState.STOPPED
+            self._radio_mode = RadioMode.IDLE
+            return False
+
+        self._current_device_id = device_id
+        self._state = PlaybackState.PLAYING
+
+        device_name = device.name if hasattr(device, "name") else device_id
+        logger.info(f"HD Radio playback started: {frequency} MHz HD{program + 1} on {device_name}")
+        return True
+
     async def stop(self) -> bool:
         """Stop playback completely."""
         async with self._lock:
@@ -330,6 +411,8 @@ class PlaybackService:
                 await self._tuner.stop()
             elif self._radio_mode == RadioMode.DAB:
                 await self._dab.stop()
+            elif self._radio_mode == RadioMode.HD:
+                await self._hd.stop()
 
             # Stop stream server
             await self._stop_stream_server()
@@ -376,9 +459,9 @@ class PlaybackService:
             if self._state not in [PlaybackState.PLAYING, PlaybackState.PAUSED]:
                 return False
 
-            # If currently in DAB mode, switch to FM
-            if self._radio_mode == RadioMode.DAB:
-                await self._dab.stop()
+            # If currently in DAB+/HD mode, switch to FM
+            if self._radio_mode in (RadioMode.DAB, RadioMode.HD):
+                await self._stop_other_sources(RadioMode.FM)
                 self._radio_mode = RadioMode.FM
 
             # Re-tune (this will restart the rtl_fm process)
@@ -395,10 +478,24 @@ class PlaybackService:
             if self._state not in [PlaybackState.PLAYING, PlaybackState.PAUSED]:
                 return False
 
-            # If currently in FM mode, switch to DAB
-            if self._radio_mode == RadioMode.FM:
-                await self._tuner.stop()
+            # If currently in FM/HD mode, switch to DAB
+            if self._radio_mode in (RadioMode.FM, RadioMode.HD):
+                await self._stop_other_sources(RadioMode.DAB)
                 self._radio_mode = RadioMode.DAB
 
             # Re-tune DAB+
             return await self._dab.tune(channel, program, service_id)
+
+    async def change_hd_program(self, frequency: float, program: int) -> bool:
+        """Change HD Radio station/program while maintaining playback."""
+        async with self._lock:
+            if self._state not in [PlaybackState.PLAYING, PlaybackState.PAUSED]:
+                return False
+
+            # If currently in FM/DAB+ mode, switch to HD
+            if self._radio_mode in (RadioMode.FM, RadioMode.DAB):
+                await self._stop_other_sources(RadioMode.HD)
+                self._radio_mode = RadioMode.HD
+
+            # Re-tune HD Radio (restarts nrsc5; takes a few seconds to resync)
+            return await self._hd.tune(frequency, program)

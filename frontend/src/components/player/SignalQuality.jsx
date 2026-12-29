@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils"
 export function SignalQuality({ signal, className }) {
   if (!signal) return null
 
-  const quality = signal.fic_quality || 0
+  // DAB+ reports fic_quality; HD Radio reports a 0-100 `quality` derived from MER
+  const quality = signal.quality ?? signal.fic_quality ?? 0
   const snr = signal.snr
 
   return (

@@ -140,6 +140,27 @@ export const dabApi = {
     }),
 }
 
+// HD Radio API
+export const hdApi = {
+  // HD Radio acquisition is slow (usually 5-15 s); the request resolves once audio is flowing.
+  tune: (frequency, program = 0) =>
+    apiFetch("/hd/tune", {
+      method: "POST",
+      body: JSON.stringify({ frequency, program }),
+    }),
+  // Briefly tunes a frequency and lists the HD programs it carries (up to ~35 s).
+  probe: (frequency) =>
+    apiFetch("/hd/probe", {
+      method: "POST",
+      body: JSON.stringify({ frequency }),
+    }),
+  metadata: () => apiFetch("/hd/metadata"),
+  stop: () =>
+    apiFetch("/hd/stop", {
+      method: "POST",
+    }),
+}
+
 // Stream URL for browser playback
 export function getStreamUrl() {
   return `${API_BASE}/stream`
