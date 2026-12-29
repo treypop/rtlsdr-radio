@@ -88,11 +88,11 @@ async def probe_hd(
     tuner_lock = request.app.state.tuner_lock
     hd_service = request.app.state.hd_service
 
-    # Don't kill FM/DAB+ playback for a probe - the dongle can't do both.
-    if request.app.state.tuner_service.is_running or request.app.state.dab_service.is_running:
+    # Don't kill FM playback for a probe - the dongle can't do both.
+    if request.app.state.tuner_service.is_running:
         raise HTTPException(
             status_code=409,
-            detail="The tuner is busy with FM or DAB+ playback. Stop playback before probing.",
+            detail="The tuner is busy with FM playback. Stop playback before probing.",
         )
 
     success, result = await tuner_lock.acquire(client_id=x_client_id, mode=TunerMode.HD)

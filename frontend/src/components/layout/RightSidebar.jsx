@@ -19,16 +19,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { Plus, Search, Radio, Waves, Signal, Loader2, ChevronLeft, ChevronRight } from "lucide-react"
+import { Plus, Search, Radio, Signal, Loader2, ChevronLeft, ChevronRight } from "lucide-react"
 
 export function RightSidebar({
-  dabChannels = [],
-  selectedDabChannel,
-  onSelectDabChannel,
-  dabPrograms = [],
-  scanning,
-  onScan,
-  onAddProgram,
   hdProbeResult,
   hdProbing,
   onProbeHd,
@@ -98,20 +91,6 @@ export function RightSidebar({
               </TooltipTrigger>
               <TooltipContent side="left">FM Tuning</TooltipContent>
             </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setIsCollapsed(false)}
-                  className="h-8 w-8"
-                >
-                  <Waves className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="left">DAB+ Scanner</TooltipContent>
-            </Tooltip>
           </div>
         </aside>
       </TooltipProvider>
@@ -175,12 +154,6 @@ export function RightSidebar({
                         FM Radio
                       </span>
                     </SelectItem>
-                    <SelectItem value="dab">
-                      <span className="flex items-center gap-2">
-                        <Waves className="h-3.5 w-3.5" />
-                        DAB+
-                      </span>
-                    </SelectItem>
                     <SelectItem value="hd">
                       <span className="flex items-center gap-2">
                         <Signal className="h-3.5 w-3.5" />
@@ -228,7 +201,7 @@ export function RightSidebar({
                     className="h-8 text-sm"
                   />
                 </div>
-              ) : newStation?.type === "hd" ? (
+              ) : (
                 <>
                   <div className="space-y-1.5">
                     <Label htmlFor="stationHdFreq" className="text-xs">
@@ -271,43 +244,6 @@ export function RightSidebar({
                         <SelectItem value="3">HD4</SelectItem>
                       </SelectContent>
                     </Select>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="stationChannel" className="text-xs">
-                      DAB Channel
-                    </Label>
-                    <Input
-                      id="stationChannel"
-                      placeholder="e.g. 9B"
-                      value={newStation?.channel || ""}
-                      onChange={(e) =>
-                        onNewStationChange({
-                          ...newStation,
-                          channel: e.target.value,
-                        })
-                      }
-                      className="h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="stationProgram" className="text-xs">
-                      Program Name
-                    </Label>
-                    <Input
-                      id="stationProgram"
-                      placeholder="e.g. BBC Radio 1"
-                      value={newStation?.program || ""}
-                      onChange={(e) =>
-                        onNewStationChange({
-                          ...newStation,
-                          program: e.target.value,
-                        })
-                      }
-                      className="h-8 text-sm"
-                    />
                   </div>
                 </>
               )}
@@ -435,89 +371,6 @@ export function RightSidebar({
                           variant="ghost"
                           size="sm"
                           onClick={() => onAddHdProgram?.(program)}
-                          className="h-7 px-2 text-xs"
-                        >
-                          <Plus className="h-3 w-3 mr-1" />
-                          Add
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Separator className="bg-border/50" />
-
-          {/* DAB+ Scanner */}
-          <Card className="bg-card/50 border-border/50">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium flex items-center gap-2">
-                <Waves className="h-4 w-4" />
-                DAB+ Scanner
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="dabChannel" className="text-xs">
-                  Select Channel
-                </Label>
-                <div className="flex gap-2">
-                  <Select
-                    value={selectedDabChannel || ""}
-                    onValueChange={onSelectDabChannel}
-                  >
-                    <SelectTrigger id="dabChannel" className="h-8 text-sm flex-1">
-                      <SelectValue placeholder="Choose channel" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {dabChannels.map((channel) => (
-                        <SelectItem key={channel.id} value={channel.id}>
-                          {channel.id} ({channel.frequency} MHz)
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    onClick={onScan}
-                    disabled={!selectedDabChannel || scanning}
-                    size="sm"
-                    className="h-8"
-                  >
-                    {scanning ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Search className="h-3.5 w-3.5" />
-                    )}
-                  </Button>
-                </div>
-              </div>
-
-              {/* Scan Results */}
-              {dabPrograms.length > 0 && (
-                <div className="space-y-2">
-                  <Label className="text-xs text-muted-foreground">
-                    Found {dabPrograms.length} program{dabPrograms.length !== 1 ? "s" : ""}
-                  </Label>
-                  <div className="space-y-1.5 max-h-[200px] overflow-y-auto">
-                    {dabPrograms.map((program) => (
-                      <div
-                        key={program.service_id}
-                        className="flex items-center justify-between p-2 rounded-md bg-muted/50 text-sm"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="font-medium truncate text-xs">
-                            {program.name}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {program.bitrate}kbps
-                          </p>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => onAddProgram(program)}
                           className="h-7 px-2 text-xs"
                         >
                           <Plus className="h-3 w-3 mr-1" />

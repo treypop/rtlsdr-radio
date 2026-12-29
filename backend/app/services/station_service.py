@@ -34,6 +34,13 @@ class StationService:
                     stations_data = data
 
                 for item in stations_data:
+                    # DAB+ support has been removed; skip any leftover DAB stations
+                    if item.get("station_type") == "dab":
+                        logger.warning(
+                            "Skipping station %r: DAB+ stations are no longer supported",
+                            item.get("name"),
+                        )
+                        continue
                     station = Station(**item)
                     self._stations[station.id] = station
                 logger.info(f"Loaded {len(self._stations)} stations")
@@ -98,10 +105,6 @@ class StationService:
             # FM fields
             frequency=station.frequency,
             modulation=station.modulation,
-            # DAB fields
-            dab_channel=station.dab_channel,
-            dab_program=station.dab_program,
-            dab_service_id=station.dab_service_id,
             # HD Radio fields
             hd_program=station.hd_program,
         )
@@ -124,10 +127,6 @@ class StationService:
             # FM fields
             frequency=update_data.get("frequency", station.frequency),
             modulation=update_data.get("modulation", station.modulation),
-            # DAB fields
-            dab_channel=update_data.get("dab_channel", station.dab_channel),
-            dab_program=update_data.get("dab_program", station.dab_program),
-            dab_service_id=update_data.get("dab_service_id", station.dab_service_id),
             # HD Radio fields
             hd_program=update_data.get("hd_program", station.hd_program),
         )

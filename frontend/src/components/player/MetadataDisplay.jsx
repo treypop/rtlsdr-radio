@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 import { SignalQuality } from "./SignalQuality"
 
 /**
- * Scrolling DLS (Dynamic Label Segment) text component.
+ * Scrolling now-playing text component.
  * Only scrolls if text overflows the container.
  */
 function ScrollingDLS({ text }) {
@@ -52,12 +52,10 @@ function ScrollingDLS({ text }) {
 export function MetadataDisplay({
   stationName,
   frequency,
-  dabChannel,
   dls,
   signal,
   audio,
   pty,
-  isDAB = false,
   isHD = false,
   hdProgram,
   className,
@@ -69,19 +67,13 @@ export function MetadataDisplay({
         {stationName || "Unknown Station"}
       </h2>
 
-      {/* Frequency or Channel */}
+      {/* Frequency */}
       <p className="text-sm text-muted-foreground">
         {isHD ? (
           <>
             HD Radio{frequency ? ` ${frequency} MHz` : ""}
             {hdProgram !== undefined && hdProgram !== null && ` • HD${hdProgram + 1}`}
           </>
-        ) : isDAB ? (
-          dabChannel ? (
-            <>DAB+ Channel {dabChannel}</>
-          ) : (
-            "DAB+ Radio"
-          )
         ) : frequency ? (
           <>{frequency} MHz</>
         ) : (
@@ -89,11 +81,11 @@ export function MetadataDisplay({
         )}
       </p>
 
-      {/* DLS / ID3 - Now Playing Text (DAB+ and HD Radio) - scrolling marquee */}
+      {/* ID3 - Now Playing Text (HD Radio) - scrolling marquee */}
       {dls && <ScrollingDLS text={dls} />}
 
-      {/* DAB+ / HD Radio Technical Info */}
-      {(isDAB || isHD) && (signal || audio || pty) && (
+      {/* HD Radio Technical Info */}
+      {isHD && (signal || audio || pty) && (
         <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
           {/* Signal Quality */}
           {signal && <SignalQuality signal={signal} />}

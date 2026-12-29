@@ -22,7 +22,6 @@ class TunerMode(str, Enum):
     """Current tuner mode."""
     IDLE = "idle"
     FM = "fm"
-    DAB = "dab"
     HD = "hd"
 
 
@@ -114,7 +113,7 @@ class TunerLockService:
 
         Args:
             client_id: Identifier for the client (e.g., "frontend", "music-assistant")
-            mode: Tuner mode to set (FM or DAB)
+            mode: Tuner mode to set (FM or HD)
             force: If True, forcibly take over from another client
 
         Returns:

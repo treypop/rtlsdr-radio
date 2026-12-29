@@ -51,7 +51,7 @@ async def tune(
 
     session_id = result
 
-    # Single dongle: make sure DAB+/HD Radio aren't holding it
+    # Single dongle: make sure HD Radio isn't holding it
     await release_other_sources(request.app.state, keep="fm")
 
     tune_success = await service.tune(

@@ -1,7 +1,6 @@
 export { usePlayback } from "./usePlayback"
 export { useStations } from "./useStations"
 export { useSpeakers, BROWSER_SPEAKER_ID } from "./useSpeakers"
-export { useDABMetadata } from "./useDABMetadata"
 export { useHDMetadata } from "./useHDMetadata"
 export { useBrowserAudio } from "./useBrowserAudio"
 export { useBackendStatus } from "./useBackendStatus"

@@ -11,8 +11,6 @@ export function NowPlaying({
   isPaused,
   loading,
   disabled,
-  // DAB+ metadata
-  dabMetadata,
   // HD Radio metadata
   hdMetadata,
   // Playback handlers
@@ -26,7 +24,6 @@ export function NowPlaying({
   showSkipControls = false,
   className,
 }) {
-  const isDAB = station?.station_type === "dab"
   const isHD = station?.station_type === "hd" || !!hdMetadata
   const hdProgram = hdMetadata?.program ?? station?.hd_program
 
@@ -39,12 +36,10 @@ export function NowPlaying({
 
   // Get display values
   const stationName =
-    dabMetadata?.program ||
     station?.name ||
     hdBroadcastName ||
     (isPlaying ? "Radio" : "Not Playing")
   const frequency = station?.frequency
-  const dabChannel = station?.dab_channel || dabMetadata?.channel
 
   // Get image
   const imageUrl = station?.image_url ? getImageUrl(station.image_url) : null
@@ -59,8 +54,8 @@ export function NowPlaying({
       {/* Album Art */}
       <AlbumArt
         imageUrl={imageUrl}
-        motImage={dabMetadata?.mot_image || hdMetadata?.image}
-        motContentType={dabMetadata?.mot_content_type || hdMetadata?.image_content_type}
+        motImage={hdMetadata?.image}
+        motContentType={hdMetadata?.image_content_type}
         stationName={stationName}
         size="2xl"
       />
@@ -69,12 +64,10 @@ export function NowPlaying({
       <MetadataDisplay
         stationName={stationName}
         frequency={frequency}
-        dabChannel={dabChannel}
-        dls={dabMetadata?.dls || hdMetadata?.now_playing}
-        signal={dabMetadata?.signal || hdMetadata?.signal}
-        audio={dabMetadata?.audio || hdMetadata?.audio}
-        pty={dabMetadata?.pty || hdMetadata?.genre}
-        isDAB={!isHD && (isDAB || !!dabMetadata)}
+        dls={hdMetadata?.now_playing}
+        signal={hdMetadata?.signal}
+        audio={hdMetadata?.audio}
+        pty={hdMetadata?.genre}
         isHD={isHD}
         hdProgram={hdProgram}
       />

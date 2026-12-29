@@ -1,16 +1,10 @@
 import { useState, useEffect, useCallback } from "react"
-import { stationsApi, dabApi, hdApi } from "@/lib/api"
+import { stationsApi, hdApi } from "@/lib/api"
 
 export function useStations() {
   const [stations, setStations] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-
-  // DAB+ scan state
-  const [dabChannels, setDabChannels] = useState([])
-  const [selectedDabChannel, setSelectedDabChannel] = useState("")
-  const [dabPrograms, setDabPrograms] = useState([])
-  const [scanning, setScanning] = useState(false)
 
   // HD Radio probe state
   const [hdProbeResult, setHdProbeResult] = useState(null)
@@ -26,21 +20,10 @@ export function useStations() {
     }
   }, [])
 
-  // Fetch DAB channels
-  const fetchDabChannels = useCallback(async () => {
-    try {
-      const data = await dabApi.channels()
-      setDabChannels(data)
-    } catch (err) {
-      console.error("Failed to fetch DAB channels")
-    }
-  }, [])
-
   // Initial fetch
   useEffect(() => {
     fetchStations()
-    fetchDabChannels()
-  }, [fetchStations, fetchDabChannels])
+  }, [fetchStations])
 
   // Add station
   const addStation = useCallback(
@@ -108,35 +91,6 @@ export function useStations() {
     [fetchStations]
   )
 
-  // Scan DAB+ channel
-  const scanDabChannel = useCallback(async (channel) => {
-    setScanning(true)
-    setDabPrograms([])
-    try {
-      const data = await dabApi.programs(channel)
-      setDabPrograms(data)
-    } catch (err) {
-      setError("Failed to scan DAB+ channel")
-    } finally {
-      setScanning(false)
-    }
-  }, [])
-
-  // Add DAB+ program as station
-  const addDabProgram = useCallback(
-    async (program) => {
-      const stationData = {
-        name: program.name.trim(),
-        station_type: "dab",
-        dab_channel: program.channel,
-        dab_program: program.name.trim(),
-        dab_service_id: program.service_id,
-      }
-      return addStation(stationData)
-    },
-    [addStation]
-  )
-
   // Probe an FM frequency for HD Radio programs
   const probeHd = useCallback(async (frequency) => {
     setHdProbing(true)
@@ -174,13 +128,11 @@ export function useStations() {
   const fmStations = stations.filter(
     (s) => s.station_type === "fm" || !s.station_type
   )
-  const dabStations = stations.filter((s) => s.station_type === "dab")
   const hdStations = stations.filter((s) => s.station_type === "hd")
 
   return {
     stations,
     fmStations,
-    dabStations,
     hdStations,
     loading,
     error,
@@ -190,14 +142,6 @@ export function useStations() {
     deleteStation,
     refreshLogo,
     clearError,
-    // DAB+ scan
-    dabChannels,
-    selectedDabChannel,
-    setSelectedDabChannel,
-    dabPrograms,
-    scanning,
-    scanDabChannel,
-    addDabProgram,
     // HD Radio probe
     hdProbeResult,
     hdProbing,

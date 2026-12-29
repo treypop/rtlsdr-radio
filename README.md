@@ -1,16 +1,14 @@
 # RTL-SDR Radio
 
-Stream FM/AM, DAB+ and HD Radio from an [RTL-SDR](https://www.rtl-sdr.com/about-rtl-sdr/) dongle to Chromecast speakers or via Music Assistant.
+Stream FM/AM and HD Radio from an [RTL-SDR](https://www.rtl-sdr.com/about-rtl-sdr/) dongle to Chromecast speakers or via Music Assistant.
 
 ![Radio Stations in Music Assistant](docs/radio.png)
 
 ## Features
 
 - **FM/AM Radio** - Tune to analog radio stations
-- **DAB+ Radio** - Receive digital radio with channel scanning
 - **HD Radio (NRSC-5)** - Digital FM subchannels (HD1-HD4) in North America, decoded with [nrsc5](https://github.com/theori-io/nrsc5)
 - **HD Radio Now Playing** - Station name, slogan, artist/title, genre and signal quality (cover art is opt-in)
-- **DAB+ Now Playing** - Real-time DLS text, MOT slideshow images, signal quality, and program type
 - **ICY Metadata** - "Now playing" info embedded in stream for Music Assistant and VLC
 - **Chromecast Support** - Stream directly to Chromecast/Google Home devices
 - **Music Assistant Integration** - Custom provider exposes stations as radio items
@@ -29,9 +27,6 @@ Stream FM/AM, DAB+ and HD Radio from an [RTL-SDR](https://www.rtl-sdr.com/about-
                         │  │  process  │  │  transcoder│  │
                         │  └───────────┘  └────────────┘  │
                         │                                 │
-                        │  ┌───────────────────────────┐  │
-                        │  │   welle-cli (DAB+)        │  │◀── DAB+
-                        │  └───────────────────────────┘  │
                         │  ┌──────────┐  ┌────────────┐   │
                         │  │  nrsc5   │─▶│  ffmpeg    │   │◀── HD Radio
                         │  └──────────┘  └────────────┘   │
@@ -66,7 +61,7 @@ HD Radio stations ride on an ordinary FM carrier, so they are saved as an FM fre
 
 HD Radio endpoints: `POST /api/hd/tune`, `POST /api/hd/probe`, `GET /api/hd/metadata`, `GET /api/hd/status`, `POST /api/hd/stop`, `GET /api/hd/slide`, and `GET /api/hd/debug/log` (recent raw nrsc5 output, useful if metadata isn't updating).
 
-The dongle can only run one source at a time: starting FM, DAB+ or HD Radio now stops whichever of the others is running.
+The dongle can only run one source at a time: starting FM or HD Radio stops whichever of the other is running.
 
 ## Quick Start
 
@@ -105,48 +100,7 @@ On first run, example FM stations (Perth, WA) are created. You can delete these 
    - **Port**: `9080`
 5. Click **Save**
 
-### DAB+ Auto-Discovery (Optional)
-
-Enable automatic discovery of DAB+ programs:
-
-| Setting | Description |
-|---------|-------------|
-| **Enable DAB+ Auto-Discovery** | Scan configured channels on sync |
-| **DAB+ Channels to Scan** | Comma-separated channel IDs (e.g., `9A,9B,9C`) |
-
-Discovered DAB+ programs will appear alongside your saved stations in Music Assistant.
-
 ![RTL-SDR Radio Provider](docs/ma-radio-provider.png)
-
-## Using DAB+ Radio
-
-### Web UI
-
-1. Select a speaker (browser or Chromecast)
-2. Choose a DAB+ channel from the dropdown
-3. Click **Scan** to discover programs
-4. Click a program to play, or **Add** to save it as a station
-
-### Adding DAB+ Stations
-
-DAB+ stations require:
-- **Channel**: The DAB+ channel (e.g., `9A`, `9B`, `9C`)
-- **Program Name**: The station name on that channel
-- **Service ID**: Unique identifier for the program
-
-### DAB+ Program Associated Data (PAD)
-
-When playing DAB+ stations, the web UI displays real-time metadata from the broadcast:
-
-| Feature | Description |
-|---------|-------------|
-| **DLS (Dynamic Label Segment)** | "Now playing" text - artist, song, show info |
-| **MOT Slideshow** | Station logos, album art, or promotional images |
-| **Signal Quality** | Visual signal bars and SNR (dB) reading |
-| **Audio Info** | Stereo/mono mode and bitrate (kbps) |
-| **Program Type (PTY)** | Genre/category (e.g., Pop Music, News, Sport) |
-
-The metadata is polled every 5 seconds while DAB+ is playing. Not all stations broadcast all PAD features.
 
 ## Home Assistant Automations
 
@@ -168,9 +122,6 @@ The backend provides a REST API for all operations.
 
 Key endpoints:
 - `GET /api/stations` - List stations
-- `GET /api/dab/channels` - List DAB+ channels
-- `GET /api/dab/programs?channel=9A` - Scan for programs
-- `GET /api/dab/metadata` - Current DAB+ metadata (DLS, signal, PTY)
 - `GET /api/stream` - Audio stream (MP3)
 
 ### ICY Metadata (Now Playing)
@@ -185,12 +136,10 @@ curl -H "Icy-MetaData: 1" http://localhost:9080/api/stream
 When `Icy-MetaData: 1` header is present:
 - Response includes `icy-metaint` header (bytes between metadata frames)
 - Audio stream contains embedded metadata with `StreamTitle` (now playing text)
-- DAB+ streams include DLS (Dynamic Label Segment) as the title
+- HD Radio streams include the ID3 artist/title when broadcast
 - FM streams show the station name
 
 This enables "now playing" display in Music Assistant, VLC, and other ICY-compatible players.
-
-![DAB+ Now Playing in Music Assistant](docs/ma-dab-pad.png)
 
 ## Migration Notes
 
@@ -248,21 +197,13 @@ sudo udevadm control --reload-rules
 - Ensure devices are on the same network
 - Check firewall allows mDNS (port 5353 UDP)
 
-### DAB+ not working
-
-- Ensure `welle-cli` is installed in the backend container
-- Check your RTL-SDR supports the DAB+ frequency range
-- Try different channels - not all channels have active multiplexes in your area
-
 ## Future Improvements
 
 The following features may require upstream changes to Music Assistant:
 
 | Feature | Status | Description |
 |---------|--------|-------------|
-| **Now Playing via ICY** | ✅ Implemented | DAB+ DLS metadata embedded in stream via ICY protocol |
-| **MOT Slideshow in MA** | Requires MA changes | Display slideshow images in Music Assistant UI |
+| **Now Playing via ICY** | ✅ Implemented | HD Radio ID3 metadata embedded in stream via ICY protocol |
 | **Live Metadata in HA** | Depends on player | ICY-compatible players may expose metadata to HA |
-| **TPEG Traffic Data** | Future | Parse traffic/travel information from DAB+ broadcasts |
 
-**ICY Metadata**: The stream now includes ICY metadata with "now playing" information. Players that support ICY (VLC, most streaming clients, and Music Assistant with Slimproto) will display the current track info. The web UI shows full DAB+ metadata including slideshows and signal quality.
+**ICY Metadata**: The stream now includes ICY metadata with "now playing" information. Players that support ICY (VLC, most streaming clients, and Music Assistant with Slimproto) will display the current track info. The web UI shows full HD Radio metadata including cover art and signal quality.

@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from "react"
 import {
   playbackApi,
   tunerApi,
-  dabApi,
   hdApi,
   waitForStreamReady,
   getStreamUrl,
@@ -50,9 +49,6 @@ export function usePlayback({
   const currentStation = selectedStation
     ? stations.find((s) => s.id === selectedStation)
     : null
-  const isDABPlaying =
-    radioMode === "dab" ||
-    (browserPlaying && currentStation?.station_type === "dab")
   const isHDPlaying =
     radioMode === "hd" ||
     (browserPlaying && currentStation?.station_type === "hd")
@@ -81,13 +77,7 @@ export function usePlayback({
         const station = currentStation
 
         // Tune based on station type
-        if (station?.station_type === "dab") {
-          await dabApi.tune(
-            station.dab_channel,
-            station.dab_program,
-            station.dab_service_id
-          )
-        } else if (station?.station_type === "hd") {
+        if (station?.station_type === "hd") {
           await hdApi.tune(station.frequency, station.hd_program ?? 0)
         } else {
           const tuneFrequency = station?.frequency || parseFloat(frequency)
@@ -197,7 +187,6 @@ export function usePlayback({
     isPlaying,
     isPaused,
     radioMode,
-    isDABPlaying,
     isHDPlaying,
     currentStation,
     play,

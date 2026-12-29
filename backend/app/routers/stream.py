@@ -52,60 +52,6 @@ async def fm_icy_stream_generator(tuner_service, station_name: Optional[str] = N
                 break
 
 
-async def dab_audio_stream_generator(dab_service):
-    """Generate DAB+ audio stream chunks (no ICY metadata)."""
-    while True:
-        chunk = await dab_service.read_audio_chunk(8192)
-        if chunk:
-            yield chunk
-        else:
-            await asyncio.sleep(0.01)
-            if not dab_service.is_running:
-                break
-
-
-async def dab_icy_stream_generator(dab_service, slide_url: Optional[str] = None):
-    """
-    Generate DAB+ audio stream with ICY metadata injection.
-
-    Polls DAB+ metadata every METADATA_POLL_INTERVAL seconds and
-    injects DLS (Dynamic Label Segment) as StreamTitle.
-    Optionally includes StreamUrl for album art (MOT slideshow).
-    """
-    injector = IcyMetadataInjector(ICY_METAINT)
-    last_meta_update = 0.0
-    last_dls = ""
-
-    while True:
-        # Poll metadata periodically
-        current_time = time.time()
-        if current_time - last_meta_update >= METADATA_POLL_INTERVAL:
-            try:
-                metadata = await dab_service.get_metadata()
-                if metadata and metadata.dls and metadata.dls != last_dls:
-                    # Include slide URL if MOT image is available
-                    url = slide_url if metadata.mot_image else None
-                    injector.set_metadata(metadata.dls, url=url)
-                    last_dls = metadata.dls
-                elif metadata and metadata.program and not metadata.dls:
-                    # Fallback to program name if no DLS
-                    if metadata.program != last_dls:
-                        url = slide_url if metadata.mot_image else None
-                        injector.set_metadata(metadata.program, url=url)
-                        last_dls = metadata.program
-            except Exception:
-                pass  # Don't interrupt stream on metadata errors
-            last_meta_update = current_time
-
-        chunk = await dab_service.read_audio_chunk(8192)
-        if chunk:
-            yield injector.process_chunk(chunk)
-        else:
-            await asyncio.sleep(0.01)
-            if not dab_service.is_running:
-                break
-
-
 async def hd_audio_stream_generator(hd_service):
     """Generate HD Radio audio stream chunks (no ICY metadata)."""
     while True:
@@ -174,13 +120,10 @@ async def check_stream_ready(request: Request):
     Use this before connecting to /stream to avoid connection errors during tuning.
     """
     tuner_service = request.app.state.tuner_service
-    dab_service = request.app.state.dab_service
     hd_service = request.app.state.hd_service
 
     if hd_service.is_stream_ready:
         return {"ready": True, "mode": "hd"}
-    elif dab_service.is_stream_ready:
-        return {"ready": True, "mode": "dab"}
     elif tuner_service.is_stream_ready:
         return {"ready": True, "mode": "fm"}
     else:
@@ -193,7 +136,7 @@ async def get_audio_stream(request: Request):
     Get the raw audio stream.
 
     This endpoint can be used for direct browser playback or other clients.
-    Automatically selects FM, DAB+ or HD Radio based on which is currently running.
+    Automatically selects FM or HD Radio based on which is currently running.
 
     ICY Metadata Support:
     - Add header `Icy-MetaData: 1` to receive in-stream metadata
@@ -203,7 +146,6 @@ async def get_audio_stream(request: Request):
     Returns HTTP 503 if stream is not ready (e.g., during channel switching).
     """
     tuner_service = request.app.state.tuner_service
-    dab_service = request.app.state.dab_service
     hd_service = request.app.state.hd_service
 
     # Check if client wants ICY metadata
@@ -241,34 +183,6 @@ async def get_audio_stream(request: Request):
             )
         else:
             generator = hd_audio_stream_generator(hd_service)
-
-        return StreamingResponse(
-            generator,
-            media_type="audio/mpeg",
-            headers=headers,
-        )
-
-    elif dab_service.is_stream_ready:
-        # Get station info for ICY headers
-        status = dab_service.get_status()
-        station_name = status.program or "DAB+ Radio"
-        bitrate = 128  # Default, could get from metadata
-
-        if wants_icy:
-            headers.update(IcyMetadataInjector.get_response_headers(
-                name=station_name,
-                genre="DAB+",
-                bitrate=bitrate,
-                metaint=ICY_METAINT,
-            ))
-            # Build slide URL for album art from request
-            # Use X-Forwarded headers if behind reverse proxy, otherwise use request URL
-            scheme = request.headers.get("X-Forwarded-Proto", request.url.scheme)
-            host = request.headers.get("X-Forwarded-Host", request.headers.get("Host", request.url.netloc))
-            slide_url = f"{scheme}://{host}/api/dab/slide"
-            generator = dab_icy_stream_generator(dab_service, slide_url=slide_url)
-        else:
-            generator = dab_audio_stream_generator(dab_service)
 
         return StreamingResponse(
             generator,

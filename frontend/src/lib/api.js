@@ -124,22 +124,6 @@ export const tunerApi = {
     }),
 }
 
-// DAB API
-export const dabApi = {
-  channels: () => apiFetch("/dab/channels"),
-  programs: (channel) => apiFetch(`/dab/programs?channel=${channel}`),
-  metadata: () => apiFetch("/dab/metadata"),
-  tune: (channel, program, serviceId) =>
-    apiFetch("/dab/tune", {
-      method: "POST",
-      body: JSON.stringify({
-        channel,
-        program,
-        service_id: serviceId,
-      }),
-    }),
-}
-
 // HD Radio API
 export const hdApi = {
   // HD Radio acquisition is slow (usually 5-15 s); the request resolves once audio is flowing.

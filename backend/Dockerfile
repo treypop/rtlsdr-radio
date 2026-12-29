@@ -11,31 +11,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install welle-cli build dependencies and build from source
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    git \
-    build-essential \
-    cmake \
-    librtlsdr-dev \
-    libairspy-dev \
-    libfftw3-dev \
-    libfaad-dev \
-    libmpg123-dev \
-    libusb-1.0-0-dev \
-    libmp3lame-dev \
-    pkg-config \
-    xxd \
-    && git clone --depth 1 https://github.com/AlbrechtL/welle.io.git /tmp/welle.io \
-    && cd /tmp/welle.io \
-    && mkdir build && cd build \
-    && cmake .. -DRTLSDR=ON -DBUILD_WELLE_IO=OFF -DBUILD_WELLE_CLI=ON \
-    && make -j$(nproc) \
-    && cp welle-cli /usr/local/bin/ \
-    && cd / && rm -rf /tmp/welle.io \
-    && apt-get purge -y git build-essential cmake pkg-config xxd \
-    && apt-get autoremove -y \
-    && rm -rf /var/lib/apt/lists/*
-
 # Build nrsc5 (HD Radio / NRSC-5 decoder) from source.
 # Build deps follow nrsc5's documented Debian instructions (libao is a hard
 # dependency of the nrsc5 binary even though we capture its audio over a pipe, so
@@ -81,8 +56,8 @@ COPY app/ ./app/
 
 ENV PYTHONUNBUFFERED=1
 
-# Expose API port, FM stream port, and DAB+ welle-cli port
-EXPOSE 9080 8188 8089
+# Expose API port and FM stream port
+EXPOSE 9080 8089
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \

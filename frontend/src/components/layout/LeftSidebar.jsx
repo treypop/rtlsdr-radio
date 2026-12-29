@@ -4,12 +4,11 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { getImageUrl } from "@/lib/api"
-import { Radio, Waves, Signal, Trash2, Play, Pencil } from "lucide-react"
+import { Radio, Signal, Trash2, Play, Pencil } from "lucide-react"
 
 export function LeftSidebar({
   stations = [],
   fmStations: propFmStations,
-  dabStations: propDabStations,
   hdStations: propHdStations,
   selectedStation,
   onSelectStation,
@@ -22,7 +21,6 @@ export function LeftSidebar({
 }) {
   // Use passed filtered stations or filter locally
   const fmStations = propFmStations || stations.filter((s) => s.station_type === "fm" || !s.station_type)
-  const dabStations = propDabStations || stations.filter((s) => s.station_type === "dab")
   const hdStations = propHdStations || stations.filter((s) => s.station_type === "hd")
 
   return (
@@ -41,17 +39,8 @@ export function LeftSidebar({
       </div>
 
       {/* Tabs */}
-      <Tabs defaultValue="dab" onValueChange={onModeChange} className="flex-1 flex flex-col">
-        <TabsList className="mx-4 mt-4 grid w-auto grid-cols-3">
-          <TabsTrigger value="dab" className="gap-1 px-2">
-            <Waves className="h-3.5 w-3.5" />
-            DAB+
-            {dabStations.length > 0 && (
-              <span className="ml-1 text-xs text-muted-foreground">
-                ({dabStations.length})
-              </span>
-            )}
-          </TabsTrigger>
+      <Tabs defaultValue="fm" onValueChange={onModeChange} className="flex-1 flex flex-col">
+        <TabsList className="mx-4 mt-4 grid w-auto grid-cols-2">
           <TabsTrigger value="fm" className="gap-1 px-2">
             <Radio className="h-3.5 w-3.5" />
             FM
@@ -71,30 +60,6 @@ export function LeftSidebar({
             )}
           </TabsTrigger>
         </TabsList>
-
-        {/* DAB+ Stations */}
-        <TabsContent value="dab" className="flex-1 m-0">
-          <ScrollArea className="h-full">
-            <div className="p-4 space-y-2">
-              {dabStations.length === 0 ? (
-                <EmptyState type="DAB+" />
-              ) : (
-                dabStations.map((station) => (
-                  <StationCard
-                    key={station.id}
-                    station={station}
-                    isSelected={selectedStation === station.id}
-                    isCurrentlyPlaying={isPlaying && selectedStation === station.id}
-                    onSelect={() => onSelectStation(station.id)}
-                    onPlay={() => onPlayStation?.(station.id)}
-                    onEdit={() => onEditStation?.(station)}
-                    onDelete={() => onDeleteStation(station.id)}
-                  />
-                ))
-              )}
-            </div>
-          </ScrollArea>
-        </TabsContent>
 
         {/* FM Stations */}
         <TabsContent value="fm" className="flex-1 m-0">
@@ -190,9 +155,7 @@ function StationCard({ station, isSelected, isCurrentlyPlaying, onSelect, onPlay
       <div className="flex-1 min-w-0">
         <p className="font-medium text-sm truncate">{station.name}</p>
         <p className="text-xs text-muted-foreground truncate">
-          {station.station_type === "dab"
-            ? `${station.dab_channel}${station.dab_program ? ` • ${station.dab_program}` : ""}`
-            : station.station_type === "hd"
+          {station.station_type === "hd"
             ? `${station.frequency} MHz • HD${(station.hd_program ?? 0) + 1}`
             : `${station.frequency} MHz`}
         </p>
@@ -259,12 +222,10 @@ function EmptyState({ type }) {
   return (
     <div className="flex flex-col items-center justify-center py-8 text-center">
       <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3">
-        {type === "FM" ? (
-          <Radio className="h-6 w-6 text-muted-foreground" />
-        ) : type === "HD" ? (
+        {type === "HD" ? (
           <Signal className="h-6 w-6 text-muted-foreground" />
         ) : (
-          <Waves className="h-6 w-6 text-muted-foreground" />
+          <Radio className="h-6 w-6 text-muted-foreground" />
         )}
       </div>
       <p className="text-sm text-muted-foreground">No {type} stations saved</p>
